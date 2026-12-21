@@ -1,0 +1,31 @@
+# [보안] Firebase 보안 규칙은 공개 저장소에 올리지 않고 콘솔에만 직접 게시합니다.
+firestore.rules
+*.rules
+*CONSOLE_ONLY*
+*rules*draft*
+
+# [보안] 학생 자료, 백업, 명렬표, 시험 문항, 환경 변수 차단
+*.csv
+*.xlsx
+*.xls
+*.doc
+*.docx
+*.hwp
+*.hwpx
+*.pdf
+*.zip
+*backup*.json
+*roster*
+*student*
+*prompt*
+.env
+.env.*
+secrets/
+private/
+
+# [기타] OS / 에디터 임시 파일
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+node_modules/
