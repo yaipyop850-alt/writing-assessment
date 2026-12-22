@@ -9,7 +9,7 @@
        ===================================================================== */
     const CONFIG = Object.freeze({
       appName: '글쓰기 수행평가',
-      version: '2.1.0',
+      version: '2.2.0',
       releaseDate: '2026-12-22',
       domainName: '수업',
       defaultAccent: 'teal', // 처음 버튼 색: teal | blue | purple | pink | orange | yellow (화면의 '설정'에서 바꿀 수 있음)
@@ -58,7 +58,7 @@
     })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>글쓰기 수행평가 · v2.1.0</title>
+  <title>글쓰기 수행평가 · v2.2.0</title>
   <style>
     /* =====================================================================
        색 토큰 (업무 허브와 같은 계열 · 글자 대비 WCAG 2.1 AA)
@@ -138,6 +138,10 @@
       font-family: inherit; font-size: 17px; font-weight: 700; line-height: 1.25;
       display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;
     }
+    a.btn { text-decoration: none; }
+    .head-acts { display: flex; gap: 8px; flex-shrink: 0; }
+    #guide-link { display: none; } body[data-view="teacher"] #guide-link { display: inline-flex; }
+    @media (max-width: 420px) { .head-acts { gap: 6px; } .head-acts .btn { padding: 8px 10px; } .head-acts .icon { display: none; } }
     .btn:hover:not(:disabled) { border-color: var(--text); }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-primary { background-color: var(--accent); color: var(--accent-on); border-color: var(--accent-line); }
@@ -394,10 +398,13 @@
         <div class="version-meta" id="version-display"></div>
       </div>
     </div>
+    <div class="head-acts">
+    <a class="btn" id="guide-link" href="guide.html" target="_blank" rel="noopener">사용법</a>
     <button type="button" class="btn" data-open-settings>
       <svg class="icon" viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"></line><circle cx="9" cy="7" r="2.6"></circle><line x1="4" y1="17" x2="20" y2="17"></line><circle cx="15" cy="17" r="2.6"></circle></svg>
       설정
     </button>
+    </div>
   </header>
 
   <main class="main-wrap">
