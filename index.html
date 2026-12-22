@@ -9,7 +9,7 @@
        ===================================================================== */
     const CONFIG = Object.freeze({
       appName: '글쓰기 수행평가',
-      version: '2.3.0',
+      version: '2.4.0',
       releaseDate: '2026-12-22',
       domainName: '수업',
       defaultAccent: 'teal', // 처음 버튼 색: teal | blue | purple | pink | orange | yellow (화면의 '설정'에서 바꿀 수 있음)
@@ -58,26 +58,31 @@
     })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>글쓰기 수행평가 · v2.3.0</title>
+  <title>글쓰기 수행평가 · v2.4.0</title>
   <style>
+    /* Pretendard(SIL OFL 1.1) 공식 배포 판. 파일을 못 받으면 기기에 있는 글꼴로 보입니다 */
+    @font-face { font-family: Pretendard; font-weight: 400 600; font-display: swap; src: url(fonts/Pretendard-Regular.subset.woff2) format('woff2'); }
+    @font-face { font-family: Pretendard; font-weight: 700 900; font-display: swap; src: url(fonts/Pretendard-Bold.subset.woff2) format('woff2'); }
     /* =====================================================================
        색 토큰 (업무 허브와 같은 계열 · 글자 대비 WCAG 2.1 AA)
        ===================================================================== */
     :root,
     html[data-theme="dark"] {
-      --bg: #0F172A; --surface: #1E293B; --surface-2: #283548;
-      --text: #F1F5F9; --muted: #A3B1C6; --border: #334155; --border-input: #64748B;
+      --bg: #1A1D27; --surface: #262C40; --surface-2: #2C3249; --btn: #353C55; --row: #21263A;
+      --text: #E8EBF5; --muted: #A9B0C6; --border: #3A4158; --border-input: #7B829C;
+      --on-bg: #E8EBF5; --on-fg: #1A1D27; --attn: #EF7D61; --attn-fg: #2B0F08; --attn-btn: #2B0F08; --attn-btn-fg: #FFFFFF;
       --danger-text: #FCA5A5; --danger-bg: #450A0A; --danger-border: #B91C1C;
       --warn-text: #FCD34D; --warn-bg: #451A03; --warn-border: #D97706;
       --ok-text: #6EE7B7; --ok-bg: #064E3B; --ok-border: #059669;
       --lock-overlay-bg: #7F1D1D; --on-lock-fg: #FEE2E2; --lock-overlay-title: #FFFFFF;
       --pause-overlay-bg: #172554; --on-pause-fg: #F1F5F9; --pause-overlay-title: #FFFFFF;
-      --modal-scrim: rgba(15, 23, 42, 0.82); --hold-overlay: rgba(255, 255, 255, 0.35);
-      --qr-bg: #FFFFFF; --qr-fg: #0F172A; --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      --modal-scrim: rgba(8, 10, 16, 0.78); --hold-overlay: rgba(255, 255, 255, 0.35);
+      --qr-bg: #FFFFFF; --qr-fg: #14161E; --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
     }
     html[data-theme="light"] {
-      --bg: #F1F5F9; --surface: #FFFFFF; --surface-2: #E2E8F0;
-      --text: #0F172A; --muted: #475569; --border: #CBD5E1; --border-input: #64748B;
+      --bg: #F3F4F8; --surface: #FFFFFF; --surface-2: #ECEEF4; --btn: #E2E5EE; --row: #FFFFFF;
+      --text: #14161E; --muted: #4F5568; --border: #C9CEDC; --border-input: #767D93;
+      --on-bg: #14161E; --on-fg: #FFFFFF;
       --danger-text: #991B1B; --danger-bg: #FEE2E2; --danger-border: #DC2626;
       --warn-text: #92400E; --warn-bg: #FEF3C7; --warn-border: #D97706;
       --ok-text: #065F46; --ok-bg: #D1FAE5; --ok-border: #059669;
@@ -102,7 +107,7 @@
     html, body {
       margin: 0; padding: 0; min-height: 100%;
       background-color: var(--bg); color: var(--text);
-      font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+      font-family: Pretendard, 'Pretendard Variable', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
       font-size: 18px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere;
       -webkit-text-size-adjust: 100%;
     }
@@ -120,28 +125,29 @@
     .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .row-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 
-    /* ---------- 위쪽 띠: 어느 기기에서나 한 줄 ---------- */
-    .app-header {
-      position: sticky; top: 0; z-index: 50; height: 60px; padding: 0 16px;
-      background-color: var(--surface); border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    }
-    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-    .brand-mark { width: 36px; height: 36px; border-radius: 10px; background-color: var(--accent); color: var(--accent-on); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-    .brand-title { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; white-space: nowrap; }
-    .version-meta { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; }
+    /* ---------- 위쪽 띠: 앱 이름, 수행평가·학급 고르기, 설정 ---------- */
+    .app-header { max-width: 1240px; margin: 0 auto; padding: 16px 16px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .brand-title { margin: 0 8px 0 0; font-size: 24px; font-weight: 800; line-height: 1.2; white-space: nowrap; }
+    .head-acts { display: flex; gap: 8px; flex-shrink: 0; margin-left: auto; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .pick { display: none; gap: 10px; min-width: 0; }
+    body[data-view="teacher"] .pick { display: flex; }
+    .pick .select { width: 100%; min-height: 48px; font-weight: 700; }
+    .pick > div:first-child { width: 260px; } .pick > div:last-child { width: 200px; }
+    @media (max-width: 1040px) { body[data-view="teacher"] .pick { order: 3; flex: 1 0 100%; } .pick > div:first-child { width: auto; flex: 1.4; min-width: 0; } .pick > div:last-child { width: auto; flex: 1; min-width: 0; } }
 
     .btn {
       min-height: 46px; min-width: 46px; padding: 8px 16px;
-      border-radius: 12px; border: 2px solid var(--border-input);
-      background-color: var(--surface-2); color: var(--text);
+      border-radius: 13px; border: 2px solid transparent;
+      background-color: var(--btn); color: var(--text);
       font-family: inherit; font-size: 17px; font-weight: 700; line-height: 1.25;
       display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;
     }
     a.btn { text-decoration: none; }
-    .head-acts { display: flex; gap: 8px; flex-shrink: 0; }
+    .head-acts .btn { border-radius: 999px; background-color: var(--surface-2); } html[data-theme="light"] .head-acts .btn { background-color: var(--btn); }
+    #theme-btn { width: 46px; padding: 0; } #theme-btn .sun, html[data-theme="light"] #theme-btn .moon { display: none; } #theme-btn .moon, html[data-theme="light"] #theme-btn .sun { display: block; }
     #guide-link { display: none; } body[data-view="teacher"] #guide-link { display: inline-flex; }
-    @media (max-width: 420px) { .head-acts { gap: 6px; } .head-acts .btn { padding: 8px 10px; } .head-acts .icon { display: none; } }
+    @media (max-width: 420px) { .brand-title { font-size: 20px; margin-right: 0; } .head-acts { gap: 6px; } .head-acts .btn { padding: 8px 12px; } }
     .btn:hover:not(:disabled) { border-color: var(--text); }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-primary { background-color: var(--accent); color: var(--accent-on); border-color: var(--accent-line); }
@@ -150,7 +156,7 @@
     .btn-ok { background-color: var(--ok-bg); color: var(--ok-text); border-color: var(--ok-border); }
     .btn-big { width: 100%; min-height: 58px; font-size: 20px; font-weight: 800; }
     .btn-wide { width: 100%; }
-    .btn-plain { background: none; border-color: transparent; color: var(--accent-text); text-decoration: underline; text-underline-offset: 4px; padding: 8px; }
+    .btn-plain { background: none; border-color: transparent; color: var(--text); text-decoration: underline; text-underline-offset: 4px; padding: 8px; }
 
     .main-wrap { max-width: 1240px; margin: 0 auto; padding: 18px 16px 32px; }
     .view-panel { display: none; }
@@ -178,41 +184,38 @@
     }
     .checkbox { width: 26px; height: 26px; flex-shrink: 0; accent-color: var(--accent-line); cursor: pointer; }
 
-    .badge {
-      display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border-radius: 999px;
-      font-size: 16px; font-weight: 700; border: 1px solid var(--border-input); background-color: var(--surface-2); color: var(--text); white-space: nowrap;
-    }
-    .badge-accent { border-color: var(--accent-line); background-color: var(--accent-soft); color: var(--accent-text); }
-    .badge-ok { background-color: var(--ok-bg); color: var(--ok-text); border-color: var(--ok-border); }
-    .badge-warn { background-color: var(--warn-bg); color: var(--warn-text); border-color: var(--warn-border); }
-    .badge-danger { background-color: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-border); }
     .info-banner { border-radius: 14px; padding: 12px 14px; border: 2px solid var(--border-input); background-color: var(--bg); font-size: 17px; display: flex; align-items: flex-start; gap: 10px; }
     .info-banner.warn { border-color: var(--warn-border); background-color: var(--warn-bg); color: var(--warn-text); }
 
-    /* ---------- 첫 화면 ---------- */
-    .entry-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; align-items: start; max-width: 1000px; margin: 0 auto; }
-    .entry-grid .card + .card { margin-top: 0; }
-    @media (max-width: 820px) { .entry-grid { grid-template-columns: minmax(0, 1fr); } }
+    /* ---------- 첫 화면: 학생은 코드 하나만, 선생님 로그인은 맨 아래 ---------- */
+    .entry { max-width: 480px; margin: 0 auto; min-height: calc(100dvh - 190px); display: flex; flex-direction: column; justify-content: space-between; gap: 40px; }
+    .entry-main { padding-top: clamp(16px, 7vh, 72px); }
+    .entry-ask { margin: 0 0 18px; font-size: 28px; font-weight: 800; line-height: 1.3; }
+    .entry-ask label { display: block; }
+    .entry .input-code { min-height: 84px; font-size: 42px; border-radius: 18px; padding-left: calc(14px + 0.18em); }
+    .entry .btn-big { min-height: 64px; border-radius: 18px; }
+    .entry-found .ask-code, .entry:not(.entry-found) .ask-who { display: none; }
+    .entry-found .input-code { min-height: 56px; font-size: 26px; }
+    .row-btn { width: 100%; min-height: 66px; padding: 10px 16px; border-radius: 14px; border: 1px solid var(--border); background-color: var(--row); color: var(--text); font-family: inherit; font-size: 18px; text-align: left; display: flex; align-items: center; gap: 14px; cursor: pointer; }
+    .row-btn:hover { border-color: var(--border-input); }
+    .row-btn > span { flex: 1; min-width: 0; } .row-btn strong { display: block; line-height: 1.3; } .row-btn small { display: block; font-size: 16px; color: var(--muted); }
 
-    /* ---------- 선생님 화면: 고르기 + 네 단계 ---------- */
-    .pick { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 10px; margin-bottom: 12px; }
-    .pick label { display: block; font-size: 15px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
-    .steps { position: sticky; top: 60px; z-index: 40; background-color: var(--bg); padding: 6px 0 12px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    /* ---------- 선생님 화면: 네 단계 ---------- */
+    .steps { position: sticky; top: 0; z-index: 40; background-color: var(--bg); padding: 8px 0 14px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
     .step-btn {
-      min-height: 60px; padding: 6px 8px; border-radius: 14px; border: 2px solid var(--border-input);
-      background-color: var(--surface); color: var(--text); font-family: inherit; font-size: 19px; font-weight: 800; line-height: 1.2;
+      min-height: 54px; padding: 6px 8px; border-radius: 14px; border: 2px solid var(--border);
+      background-color: var(--surface); color: var(--text); font-family: inherit; font-size: 18px; font-weight: 800; line-height: 1.2;
       display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer;
     }
-    .step-num { width: 30px; height: 30px; border-radius: 50%; border: 2px solid currentColor; display: inline-flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
-    .step-btn.done .step-num { background-color: var(--ok-bg); color: var(--ok-text); border-color: var(--ok-border); }
-    .step-btn.active { background-color: var(--accent); color: var(--accent-on); border-color: var(--accent-line); }
+    .step-num { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .step-btn.active { background-color: var(--on-bg); color: var(--on-fg); border-color: var(--on-bg); }
     .step-btn.now:not(.active) { border-color: var(--accent-line); color: var(--accent-text); }
     @media (max-width: 620px) {
       .steps { gap: 6px; }
-      .step-btn { flex-direction: column; gap: 3px; font-size: 15px; padding: 6px 2px; min-height: 64px; }
-      .step-num { width: 26px; height: 26px; font-size: 14px; }
+      .step-btn { flex-direction: column; gap: 3px; font-size: 16px; padding: 6px 2px; min-height: 62px; }
     }
-    @media (max-height: 520px) { .app-header, .steps { position: static; } }
+    @media (max-height: 520px) { .steps { position: static; } }
+    .step-panel:not(#step-live) { max-width: 880px; margin-left: auto; margin-right: auto; }
     .step-head { margin: 4px 0 14px; }
     .step-head h2 { margin: 0; font-size: 24px; font-weight: 800; }
     .step-head p { margin: 2px 0 0; color: var(--muted); font-size: 17px; }
@@ -255,33 +258,45 @@
     .qr-wrap svg { max-width: 100%; height: auto; }
     #modal-body .qr-wrap svg { max-height: max(150px, calc(var(--vvh, 100dvh) - 300px)); }
 
-    .live-top { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; margin-bottom: 14px; }
-    .kpi-grid { display: grid; grid-template-columns: repeat(4, 112px); gap: 10px; }
-    .square-tile { aspect-ratio: 1 / 1; background-color: var(--surface); border: 2px solid var(--border); border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; }
-    .kpi-label { font-size: 16px; font-weight: 700; color: var(--muted); }
-    .kpi-value { font-size: 36px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
-    .kpi-value.danger { color: var(--danger-text); } .kpi-value.ok { color: var(--ok-text); }
-    .live-actions { flex: 1; min-width: 260px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    .live-actions .btn { font-size: 18px; min-height: 56px; }
-    @media (max-width: 620px) { .kpi-grid { width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } .kpi-label { font-size: 14px; } .kpi-value { font-size: 28px; } }
-
-    .stu-list { display: grid; gap: 8px; }
-    .stu-row {
-      display: grid; grid-template-columns: minmax(150px, 1.2fr) minmax(130px, 1fr) 90px minmax(0, 1.6fr) auto; align-items: center; gap: 12px;
-      background-color: var(--surface); border: 1px solid var(--border); border-left-width: 6px; border-radius: 14px; padding: 10px 14px;
+    .live-grid { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: 28px; align-items: start; }
+    .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+    .sec-head h2 { margin: 0; font-size: 20px; font-weight: 800; white-space: nowrap; } .sec-head span.muted { font-size: 16px; text-align: right; }
+    .need-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 26px; }
+    .need-list:empty { display: none; }
+    .need { border-radius: 18px; padding: 16px; border: 2px solid var(--border-input); background-color: var(--surface); display: flex; flex-direction: column; justify-content: space-between; gap: 14px; min-width: 0; }
+    .need strong { display: block; font-size: 23px; line-height: 1.2; overflow-wrap: anywhere; }
+    .need p { margin: 4px 0 0; font-size: 16px; line-height: 1.4; }
+    .need-acts { display: flex; gap: 8px; } .need-acts .btn { min-height: 50px; } .need-acts .btn:first-child { flex: 1; font-size: 18px; }
+    .need.hot { background-color: var(--attn); border-color: var(--attn); color: var(--attn-fg); }
+    .need.hot .btn:first-child { background-color: var(--attn-btn); color: var(--attn-btn-fg); }
+    .need.hot .btn:last-child { background: none; border-color: var(--attn-fg); color: var(--attn-fg); }
+    .need.hot .btn:focus-visible { outline-color: var(--attn-fg); }
+    .stu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 10px; }
+    .stu-tile { min-height: 96px; padding: 11px 12px; border-radius: 14px; border: 1px solid var(--border); background-color: var(--surface); color: var(--text); font-family: inherit; text-align: left; display: flex; flex-direction: column; justify-content: space-between; gap: 2px; min-width: 0; cursor: pointer; }
+    .stu-tile:hover { border-color: var(--text); }
+    .stu-tile span { font-size: 15px; line-height: 1.35; color: var(--muted); font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .stu-tile strong { font-size: 19px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .stu-tile .icon { width: 16px; height: 16px; } .stu-tile i { font-style: normal; display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
+    .stu-tile.is-done { background: none; border: 2px solid var(--border-input); padding: 10px 11px; } .stu-tile.is-done .st { color: var(--ok-text); font-weight: 700; }
+    .live-side { display: grid; gap: 14px; }
+    .live-side h2 { margin: 0; font-size: 20px; font-weight: 800; overflow-wrap: anywhere; }
+    .sum-card { border-radius: 18px; border: 1px solid var(--border); background-color: var(--row); padding: 18px; }
+    .sum-num { font-size: 34px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .sum-card p { margin: 4px 0 0; font-size: 17px; } .sum-card p.muted { font-size: 16px; margin-top: 12px; }
+    .sum-bar { height: 8px; border-radius: 4px; background-color: var(--btn); margin-top: 12px; overflow: hidden; } .sum-bar div { height: 100%; width: 0; border-radius: 4px; background-color: var(--accent-line); }
+    .live-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .act-tile { aspect-ratio: 1; padding: 14px; border-radius: 18px; border: 1px solid var(--border); background-color: var(--surface); color: var(--text); font-family: inherit; font-size: 19px; font-weight: 700; line-height: 1.25; text-align: left; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; }
+    .act-tile .icon { width: 34px; height: 34px; } .act-tile:hover:not(:disabled) { border-color: var(--text); } .act-tile:disabled { opacity: 0.45; cursor: not-allowed; }
+    .act-tile.on { background-color: var(--accent); color: var(--accent-on); border-color: var(--accent-line); }
+    @media (max-width: 960px) {
+      .live-grid { grid-template-columns: minmax(0, 1fr); } #step-live { padding-bottom: 84px; }
+      .live-acts { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; padding: 10px 16px max(12px, env(safe-area-inset-bottom)); background-color: var(--bg); border-top: 1px solid var(--border); }
+      .act-tile { aspect-ratio: auto; min-height: 56px; padding: 8px 12px; flex-direction: row; align-items: center; justify-content: center; gap: 10px; border-radius: 14px; font-size: 18px; } .act-tile .icon { width: 24px; height: 24px; }
     }
-    .stu-row.is-locked { border-left-color: var(--danger-border); }
-    .stu-row.is-stale { border-left-color: var(--warn-border); }
-    .stu-row.is-done { border-left-color: var(--ok-border); }
-    .stu-name { font-weight: 800; font-size: 18px; }
-    .stu-name span { color: var(--muted); font-weight: 700; margin-right: 6px; font-variant-numeric: tabular-nums; }
-    .stu-note { color: var(--muted); font-size: 16px; }
-    .stu-acts { display: flex; gap: 8px; justify-content: flex-end; }
-    @media (max-width: 860px) {
-      .stu-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; }
-      .stu-state { justify-self: end; } .stu-chars { grid-column: 1; } .stu-note { grid-column: 1 / -1; } .stu-note:empty { display: none; }
-      .stu-chars { color: var(--muted); font-size: 16px; }
-      .stu-acts { grid-column: 1 / -1; } .stu-acts .btn { flex: 1; }
+    @media (max-width: 620px) {
+      .need-list { grid-template-columns: minmax(0, 1fr); gap: 10px; } .need { padding: 14px; gap: 12px; } .need strong { font-size: 20px; }
+      .stu-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .stu-tile { min-height: 84px; padding: 9px 10px; } .stu-tile.is-done { padding: 8px 9px; } .stu-tile strong { font-size: 17px; }
+      .sec-head { flex-wrap: wrap; gap: 2px 12px; } .sec-head span.muted { text-align: left; }
     }
     .empty { border: 2px dashed var(--border-input); border-radius: 16px; padding: 28px 18px; text-align: center; color: var(--muted); }
     .menu-list { display: grid; gap: 10px; }
@@ -311,7 +326,7 @@
     .prompt-text { font-size: 18px; line-height: 1.7; white-space: pre-wrap; margin: 0; }
     .exam-textarea { flex: 1; min-height: 60px; padding: 14px; font-size: 18px; line-height: 1.75; resize: none; }
     .editor-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 16px; }
-    #prompt-fold-btn { display: none; min-height: 40px; padding: 4px 12px; font-size: 16px; }
+    #prompt-fold-btn { display: none; min-height: 44px; padding: 4px 12px; font-size: 16px; }
     .exam-ver { flex: none; text-align: center; font-size: 12px; color: var(--muted); padding: 0 0 4px; }
     @media (max-width: 760px) {
       .exam-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px; padding: 8px 10px; }
@@ -391,18 +406,17 @@
 <body data-view="entry">
 
   <header class="app-header">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg></div>
-      <div>
-        <h1 class="brand-title" id="app-title-text">글쓰기 수행평가</h1>
-        <div class="version-meta" id="version-display"></div>
-      </div>
+    <h1 class="brand-title" id="app-title-text">글쓰기 수행평가</h1>
+    <div class="pick">
+      <div><label class="sr" for="sel-assessment">수행평가</label><select id="sel-assessment" class="select"></select></div>
+      <div><label class="sr" for="sel-class">학급</label><select id="sel-class" class="select"></select></div>
     </div>
     <div class="head-acts">
     <a class="btn" id="guide-link" href="guide.html" target="_blank" rel="noopener">사용법</a>
-    <button type="button" class="btn" data-open-settings>
-      <svg class="icon" viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"></line><circle cx="9" cy="7" r="2.6"></circle><line x1="4" y1="17" x2="20" y2="17"></line><circle cx="15" cy="17" r="2.6"></circle></svg>
-      설정
+    <button type="button" class="btn" data-open-settings>설정</button>
+    <button type="button" class="btn" id="theme-btn" aria-label="밝은 화면과 어두운 화면 바꾸기" title="밝은 화면과 어두운 화면 바꾸기">
+      <svg class="icon moon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
+      <svg class="icon sun" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"></path></svg>
     </button>
     </div>
   </header>
@@ -425,13 +439,12 @@
 
     <!-- 첫 화면 -->
     <section id="view-entry" class="view-panel active" aria-label="첫 화면">
-      <div class="entry-grid">
-        <div class="card">
+      <div class="entry" id="entry-box">
+        <div class="entry-main">
           <div id="entrytab-normal">
-            <h2 class="card-title">학생 들어가기</h2>
+            <h2 class="entry-ask"><label class="ask-code" for="entry-code">선생님이 보여 준<br>코드 6자리를 넣으세요</label><span class="ask-who">학번과 이름을 넣으세요</span></h2>
             <div class="field">
-              <label for="entry-code">참여 코드 6자리</label>
-              <input id="entry-code" class="input input-code" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AB3D7K">
+              <input id="entry-code" class="input input-code" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AB3D7K" aria-label="참여 코드 6자리">
             </div>
             <button type="button" class="btn btn-primary btn-big" id="entry-check-code-btn">다음</button>
 
@@ -449,11 +462,11 @@
               <p class="note">시작하면 화면이 꽉 차게 바뀝니다. 다른 화면으로 나가면 잠깁니다.</p>
             </div>
             <p class="err" id="entry-error-msg" role="alert"></p>
-            <div class="center" style="margin-top:10px;"><button type="button" class="btn btn-plain" data-entrytab="transfer">기기를 바꿨나요? 이어서 쓰기</button></div>
+            <div class="center" style="margin-top:10px;"><button type="button" class="btn btn-plain" data-entrytab="transfer">다른 기기에서 쓰던 글 이어서 쓰기</button></div>
           </div>
 
           <div id="entrytab-transfer" class="hidden">
-            <h2 class="card-title">새 기기에서 이어서 쓰기</h2>
+            <h2 class="entry-ask">쓰던 글 이어서 쓰기</h2>
             <p class="muted">① 기기 번호를 만들어 선생님께 보여 주세요. ② 선생님이 허락하면 아래에서 이어 쓰세요.</p>
             <button type="button" class="btn btn-wide" id="transfer-gen-uid-btn">① 기기 번호 만들기</button>
             <div id="transfer-uid-area" class="hidden center" style="margin-top:12px;">
@@ -471,10 +484,12 @@
           </div>
         </div>
 
-        <div class="card">
-          <h2 class="card-title">선생님</h2>
-          <p class="muted">등록된 구글 계정으로 들어갑니다. 창을 닫으면 자동으로 로그아웃됩니다.</p>
-          <button type="button" class="btn btn-wide" id="teacher-google-login-btn">구글 계정으로 로그인</button>
+        <div>
+          <button type="button" class="row-btn" id="teacher-google-login-btn">
+            <svg class="icon icon-lg" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"></circle><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"></path><path d="M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c1.9.8 3 2.8 3 5.5"></path></svg>
+            <span><strong>선생님 로그인</strong><small>등록된 구글 계정. 창을 닫으면 로그아웃됩니다</small></span>
+            <svg class="icon" viewBox="0 0 24 24"><polyline points="9 6 15 12 9 18"></polyline></svg>
+          </button>
           <p class="err" id="teacher-login-err" role="alert"></p>
         </div>
       </div>
@@ -506,7 +521,7 @@
             <textarea id="stu-textarea" class="exam-textarea" aria-label="답 쓰는 칸" placeholder="여기에 글을 쓰세요." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
             <div class="editor-foot">
               <div><strong id="stu-cur-chars">0</strong>자 <span class="muted" id="stu-q-req"></span><span class="hidden" id="stu-total-chars"></span></div>
-              <button type="button" class="btn" id="stu-manual-backup-btn" style="min-height:42px;">지금 저장</button>
+              <button type="button" class="btn" id="stu-manual-backup-btn" style="min-height:44px;">지금 저장</button>
             </div>
           </div>
         </div>
@@ -523,11 +538,6 @@
 
     <!-- 선생님 -->
     <section id="view-teacher" class="view-panel" aria-label="선생님 화면">
-      <div class="pick">
-        <div><label for="sel-assessment">수행평가</label><select id="sel-assessment" class="select"></select></div>
-        <div><label for="sel-class">학급</label><select id="sel-class" class="select"></select></div>
-      </div>
-
       <nav class="steps" aria-label="수행평가 진행 단계">
         <button type="button" class="step-btn" data-step="plan"><span class="step-num">1</span>설계</button>
         <button type="button" class="step-btn" data-step="start"><span class="step-num">2</span>실시</button>
@@ -629,21 +639,29 @@
 
       <!-- 3 학생 관리 -->
       <div id="step-live" class="step-panel hidden">
-        <div class="step-head"><h2 id="live-class-heading">학생 관리</h2><p id="live-class-status-meta"></p></div>
-        <div class="live-top">
-          <div class="kpi-grid">
-            <div class="square-tile"><div class="kpi-label">들어옴</div><div class="kpi-value" id="kpi-total">0</div></div>
-            <div class="square-tile"><div class="kpi-label">쓰는 중</div><div class="kpi-value" id="kpi-writing">0</div></div>
-            <div class="square-tile"><div class="kpi-label">확인 필요</div><div class="kpi-value danger" id="kpi-locked">0</div></div>
-            <div class="square-tile"><div class="kpi-label">제출</div><div class="kpi-value ok" id="kpi-submitted">0</div></div>
+        <div class="live-grid">
+          <div>
+            <div class="sec-head"><h2 id="need-title">지금 확인할 학생 <span id="kpi-locked">0</span></h2></div>
+            <div class="need-list" id="need-list"></div>
+            <div class="sec-head" id="rest-head"><h2>나머지 <span id="kpi-rest">0</span></h2><span class="muted">누르면 답안 보기, 기기 바꾸기, 끝내기</span></div>
+            <div class="stu-grid" id="teacher-roster-tbody"></div>
+            <div class="empty" id="live-empty">아직 들어온 학생이 없습니다.</div>
           </div>
-          <div class="live-actions">
-            <button type="button" class="btn btn-warn" id="teacher-pause-toggle-btn">모두 멈춤</button>
-            <button type="button" class="btn" id="open-blackboard-btn" data-blackboard>칠판에 띄우기</button>
-          </div>
+          <aside class="live-side" aria-label="학급 상황">
+            <h2 id="live-class-heading">학생 관리</h2>
+            <div class="sum-card">
+              <div class="sum-num"><span id="kpi-submitted">0</span> / <span id="kpi-total">0</span>명</div>
+              <p>제출했습니다</p>
+              <div class="sum-bar" aria-hidden="true"><div id="sum-fill"></div></div>
+              <p class="muted"><span id="live-class-status-meta"></span><br>쓰는 중 <span id="kpi-writing">0</span>명<span id="live-roster"></span></p>
+            </div>
+            <div class="live-acts">
+              <button type="button" class="act-tile" id="teacher-pause-toggle-btn"><svg class="icon" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"></path></svg><span id="pause-label">모두 멈춤</span></button>
+              <button type="button" class="act-tile" id="open-blackboard-btn" data-blackboard><svg class="icon" viewBox="0 0 24 24"><path d="M3 4h18M5 4v11h14V4M12 15v3M9 21l3-3 3 3"></path></svg><span>칠판에 띄우기</span></button>
+            </div>
+            <button type="button" class="row-btn" data-go="close"><span><strong>다음 단계: 마감</strong><small>답안 걷기와 내려받기</small></span><svg class="icon" viewBox="0 0 24 24"><polyline points="9 6 15 12 9 18"></polyline></svg></button>
+          </aside>
         </div>
-        <div class="stu-list" id="teacher-roster-tbody"></div>
-        <div class="next-row"><button type="button" class="btn btn-primary" data-go="close">다음: 마감</button></div>
       </div>
 
       <!-- 4 마감 -->
@@ -1007,6 +1025,7 @@
       });
       $('overlay-modal').classList.add('open');
     }
+    const showEntryFields = on => { $('entry-student-fields').classList.toggle('hidden', !on); $('entry-box').classList.toggle('entry-found', on); };
     function closeModal() { $('overlay-modal').classList.remove('open'); }
     function applyLook(change) {
       const root = document.documentElement;
@@ -1169,8 +1188,9 @@
       $('start-count').textContent = state.teacher.activeClassSessions.length + '명 들어옴' + (p.count ? ' / 명단 ' + p.count + '명' : '');
 
       $('live-class-heading').textContent = pub ? pub.classLabel : '학생 관리';
-      $('live-class-status-meta').textContent = pub ? (pub.isPaused ? '모두 멈춤' : statusKo(st)) + ' · ' + (pub.timeLimitMin ? pub.timeLimitMin + '분' : '시간 제한 없음') : '학급을 먼저 만들어 주세요.';
-      $('teacher-pause-toggle-btn').textContent = pub && pub.isPaused ? '다시 시작' : '모두 멈춤'; $('teacher-pause-toggle-btn').disabled = st !== 'OPEN';
+      $('live-class-status-meta').textContent = pub ? (pub.isPaused ? '모두 멈춤' : statusKo(st)) + ', ' + (pub.timeLimitMin ? '제한 시간 ' + pub.timeLimitMin + '분' : '시간 제한 없음') : '학급을 먼저 만들어 주세요.';
+      $('live-roster').textContent = p.count ? ', 명단 ' + p.count + '명' : '';
+      $('pause-label').textContent = pub && pub.isPaused ? '다시 시작' : '모두 멈춤'; $('teacher-pause-toggle-btn').classList.toggle('on', !!(pub && pub.isPaused)); $('teacher-pause-toggle-btn').disabled = st !== 'OPEN';
       $('open-blackboard-btn').disabled = !pub;
 
       const left = state.teacher.activeClassSessions.filter(s => s.status === 'WRITING' || s.status === 'LOCKED').length;
@@ -1248,7 +1268,6 @@
 
     async function initFirebase() {
       $('app-title-text').textContent = CONFIG.appName;
-      $('version-display').textContent = 'v' + CONFIG.version + ' · ' + CONFIG.releaseDate;
       $('footer-meta').textContent = CONFIG.appName + ' · v' + CONFIG.version + ' · ' + CONFIG.releaseDate;
       $('exam-ver').textContent = $('footer-meta').textContent; syncViewport();
 
@@ -1371,18 +1390,18 @@
         const pubSnap = await state.fb.getDoc(state.fb.doc(state.db, 'class_public', code));
         if (!pubSnap.exists() || pubSnap.data().status !== 'OPEN') {
           $('entry-error-msg').textContent = '아직 시작하지 않았거나 끝난 수행평가입니다.';
-          $('entry-student-fields').classList.add('hidden'); return;
+          showEntryFields(false); return;
         }
         const pub = pubSnap.data();
         state.stu.classCode = code; state.stu.classPub = pub;
         $('entry-class-meta').textContent = pub.classLabel + ' · ' + pub.questionCount + '문항 · ' + (pub.timeLimitMin > 0 ? (pub.timeLimitMin + '분') : '시간 제한 없음');
         $('entry-pcode-wrap').classList.toggle('hidden', !pub.useEntryCode);
-        $('entry-student-fields').classList.remove('hidden'); $('entry-check-code-btn').classList.add('hidden');
+        showEntryFields(true); $('entry-check-code-btn').classList.add('hidden');
         $('entry-sid').focus();
       } catch (err) {
         console.error(err);
         $('entry-error-msg').textContent = '아직 시작하지 않았거나 끝난 수행평가입니다.';
-        $('entry-student-fields').classList.add('hidden');
+        showEntryFields(false);
       }
     }
 
@@ -1904,34 +1923,45 @@
       return ms > 0 && (Date.now() - ms) >= CONFIG.staleWarningSec * 1000;
     }
 
-    function renderTeacherLiveTable() {
-      const c = getSelectedClass(), pub = c ? c.pub : null, list = state.teacher.activeClassSessions.slice();
-      $('kpi-total').textContent = list.length;
-      $('kpi-writing').textContent = list.filter(s => s.status === 'WRITING').length;
-      $('kpi-locked').textContent = list.filter(s => s.status === 'LOCKED' || isStaleSession(s, pub)).length;
-      $('kpi-submitted').textContent = list.filter(s => s.status === 'SUBMITTED').length;
-      const box = $('teacher-roster-tbody'); box.innerHTML = '';
-      if (!list.length) { box.innerHTML = '<div class="empty">아직 들어온 학생이 없습니다.</div>'; return; }
-      list.sort((a, b) => {
-        const pri = s => s.status === 'LOCKED' ? 0 : (isStaleSession(s, pub) ? 1 : (s.status === 'WRITING' ? 2 : 3));
-        return pri(a) - pri(b) || a.studentId.localeCompare(b.studentId);
+    /* 학생 관리: 확인할 학생은 크게, 나머지는 번호 순서대로 작은 타일. 저장될 때마다 칸을 새로 만들지 않고 내용만 바꿔 누르던 단추가 사라지지 않게 함 */
+    const SVG_LOCK = '<svg class="icon" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>';
+    function syncStudents(box, list, make, fill) {
+      const ids = new Set(list.map(s => s.studentId)), have = new Map();
+      Array.from(box.children).forEach(el => { if (ids.has(el.dataset.sid)) have.set(el.dataset.sid, el); else el.remove(); });
+      list.forEach((s, i) => {
+        let el = have.get(s.studentId);
+        if (!el) { el = make(s.studentId); el.dataset.sid = s.studentId; }
+        fill(el, s); if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
       });
-      list.forEach(s => {
-        const stale = isStaleSession(s, pub), locked = s.status === 'LOCKED', row = document.createElement('div');
-        row.className = 'stu-row' + (locked ? ' is-locked' : (stale ? ' is-stale' : (s.status === 'SUBMITTED' ? ' is-done' : '')));
-        const cls = locked ? 'badge badge-danger' : (stale || s.status === 'ABANDONED' ? 'badge badge-warn' : (s.status === 'SUBMITTED' ? 'badge badge-ok' : 'badge'));
-        const staleMin = stale ? Math.max(1, Math.floor((Date.now() - s.updatedAt.toMillis()) / 60000)) : 0;
-        const note = locked ? (s.remoteUnlockApproved ? '풀어 줌 · 학생이 ‘이어서 쓰기’를 누르면 됩니다' : (s.lockReason || '다른 화면으로 나감') + ' · 잠김 ' + (s.lockCount || 0) + '번째')
-          : (stale ? '글이 ' + staleMin + '분째 그대로입니다' : (s.lockCount ? '잠긴 적 ' + s.lockCount + '번' : ''));
-        row.innerHTML = '<div class="stu-name"><span>' + escapeHtml(s.studentId) + '</span>' + escapeHtml(s.studentName) + '</div>' +
-          '<div class="stu-state"><span class="' + cls + '">' + (stale ? '확인 필요' : escapeHtml(statusKo(s.status))) + '</span></div>' +
-          '<div class="stu-chars">' + escapeHtml(s.charCountTotal || 0) + '자</div><div class="stu-note">' + escapeHtml(note) + '</div>';
-        const acts = document.createElement('div'); acts.className = 'stu-acts';
-        const add = (txt, k, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + k; b.textContent = txt; b.addEventListener('click', fn); acts.appendChild(b); };
-        if (locked && !s.remoteUnlockApproved) add('잠금 풀기', 'btn-ok', () => approveRemoteUnlock(c.classCode, s));
-        else add('답안 보기', '', () => showStudentDetailModal(s));
-        add('더 보기', '', () => openStudentMenu(c.classCode, s));
-        row.appendChild(acts); box.appendChild(row);
+    }
+    function withStudent(id, fn) { const c = getSelectedClass(), s = state.teacher.activeClassSessions.find(x => x.studentId === id); if (c && s) fn(c.classCode, s); }
+    function setHtml(el, html) { if (el.shownHtml !== html) { el.shownHtml = html; el.innerHTML = html; } }
+    function renderTeacherLiveTable() {
+      const c = getSelectedClass(), pub = c ? c.pub : null, list = state.teacher.activeClassSessions.slice().sort((a, b) => a.studentId.localeCompare(b.studentId));
+      const waiting = s => s.status === 'LOCKED' && !s.remoteUnlockApproved, pri = s => waiting(s) ? 0 : (s.status === 'LOCKED' ? 2 : 1);
+      const need = list.filter(s => s.status === 'LOCKED' || isStaleSession(s, pub)).sort((a, b) => pri(a) - pri(b)), rest = list.filter(s => !need.includes(s)), sent = list.filter(s => s.status === 'SUBMITTED').length;
+      $('kpi-total').textContent = list.length; $('kpi-writing').textContent = list.filter(s => s.status === 'WRITING').length;
+      $('kpi-locked').textContent = need.length; $('kpi-rest').textContent = rest.length; $('kpi-submitted').textContent = sent;
+      $('sum-fill').style.width = (list.length ? Math.round(sent / list.length * 100) : 0) + '%';
+      $('live-empty').classList.toggle('hidden', list.length > 0); $('need-title').parentNode.classList.toggle('hidden', !need.length); $('rest-head').classList.toggle('hidden', !rest.length);
+      syncStudents($('need-list'), need, id => {
+        const el = document.createElement('article'); el.innerHTML = '<div class="need-txt"></div><div class="need-acts"><button type="button" class="btn"></button><button type="button" class="btn">더 보기</button></div>';
+        const [main, more] = el.querySelectorAll('.btn');
+        main.addEventListener('click', () => withStudent(id, (code, s) => { if (waiting(s)) approveRemoteUnlock(code, s); else showStudentDetailModal(s); }));
+        more.addEventListener('click', () => withStudent(id, openStudentMenu)); return el;
+      }, (el, s) => {
+        const hot = waiting(s), min = s.status === 'LOCKED' ? 0 : Math.max(1, Math.floor((Date.now() - s.updatedAt.toMillis()) / 60000));
+        const note = hot ? (s.lockReason || '다른 화면으로 나감') + (s.lockCount > 1 ? ' (' + s.lockCount + '번째)' : '') : (s.status === 'LOCKED' ? '풀어 줌. 학생이 ‘이어서 쓰기’를 누르면 됩니다' : '글이 ' + min + '분째 그대로입니다');
+        el.className = 'need' + (hot ? ' hot' : ''); setHtml(el.querySelector('.need-txt'), '<strong>' + escapeHtml(s.studentName) + '</strong><p>' + escapeHtml(s.studentId) + ', ' + escapeHtml(note) + '</p>');
+        const b = el.querySelector('.btn'), t = hot ? '잠금 풀기' : '답안 보기'; if (b.textContent !== t) b.textContent = t;
+      });
+      syncStudents($('teacher-roster-tbody'), rest, id => {
+        const el = document.createElement('button'); el.type = 'button'; el.addEventListener('click', () => withStudent(id, openStudentMenu)); return el;
+      }, (el, s) => {
+        const done = s.status === 'SUBMITTED', n = Number(s.lockCount) || 0;
+        el.className = 'stu-tile' + (done ? ' is-done' : '');
+        setHtml(el, '<span>' + escapeHtml(s.studentId) + (n ? '<i title="잠긴 적 ' + n + '번">' + SVG_LOCK + '<span class="sr">잠긴 적</span>' + n + '<span class="sr">번</span></i>' : '') + '</span><strong>' + escapeHtml(s.studentName) + '</strong><span class="st">' +
+          (done ? SVG_OK + '제출' : (s.status === 'WRITING' ? escapeHtml(s.charCountTotal || 0) + '자' : escapeHtml(statusKo(s.status)))) + '</span>');
       });
     }
 
@@ -2661,6 +2691,7 @@
 
     function bindEvents() {
       document.querySelectorAll('[data-open-settings]').forEach(b => b.addEventListener('click', openSettings));
+      $('theme-btn').addEventListener('click', () => applyLook({ theme: document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light' }));
       document.querySelectorAll('[data-blackboard]').forEach(b => b.addEventListener('click', () => switchView('blackboard')));
       document.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => goStep(b.dataset.step)));
       document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => goStep(b.dataset.go)));
@@ -2669,7 +2700,7 @@
       $('prompt-fold-btn').addEventListener('click', () => foldPrompt(!$('prompt-box').classList.contains('folded')));
       $('entry-code').addEventListener('input', () => {
         state.stu.classCode = ''; state.stu.classPub = null; $('entry-error-msg').textContent = '';
-        $('entry-student-fields').classList.add('hidden'); $('entry-check-code-btn').classList.remove('hidden');
+        showEntryFields(false); $('entry-check-code-btn').classList.remove('hidden');
       });
       $('entry-code').addEventListener('keydown', e => { if (e.key === 'Enter') checkEntryClassCode(); });
       $('inapp-open-chrome-btn').addEventListener('click', () => { location.href = 'intent://' + location.href.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end'; });
