@@ -9,7 +9,7 @@
        ===================================================================== */
     const CONFIG = Object.freeze({
       appName: '글쓰기 수행평가',
-      version: '2.2.0',
+      version: '2.3.0',
       releaseDate: '2026-12-22',
       domainName: '수업',
       defaultAccent: 'teal', // 처음 버튼 색: teal | blue | purple | pink | orange | yellow (화면의 '설정'에서 바꿀 수 있음)
@@ -58,7 +58,7 @@
     })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>글쓰기 수행평가 · v2.2.0</title>
+  <title>글쓰기 수행평가 · v2.3.0</title>
   <style>
     /* =====================================================================
        색 토큰 (업무 허브와 같은 계열 · 글자 대비 WCAG 2.1 AA)
@@ -681,6 +681,12 @@
           <p class="note" id="purge-hint"></p>
           <p class="note" id="purge-msg" role="status"></p>
         </div>
+        <div class="card" id="wipe-card">
+          <h3 class="card-title">수행평가 전체 정리</h3>
+          <p class="muted">모든 학급을 마감한 뒤에 합니다. 전체 결과를 PC에 저장한 것이 확인되어야 지울 수 있습니다.</p>
+          <button type="button" class="btn btn-danger btn-wide" id="wipe-open-btn" disabled>전체 초기화 · 수행평가 삭제</button>
+          <p class="note" id="wipe-hint"></p>
+        </div>
       </div>
     </section>
 
@@ -956,6 +962,7 @@
     }
 
     const state = {
+      wipe: null,
       isConfigured: false, fb: null, auth: null, db: null,
       user: null, userEmail: '', userRole: '',
       stu: {
@@ -966,7 +973,7 @@
         lastInputMs: 0, lastCheckpointMin: -1, wakeLock: null, graceTimer: null,
         backupTimer: null, timerTick: null, unsubs: [], done: false, collectingSubmitting: false
       },
-      teacher: {
+      teacher: { savedClasses: new Set(),
         assessments: [], classes: [], teachersList: [],
         selectedSubject: '', selectedAssessmentId: '', selectedClassCode: '',
         activeClassPrompts: [], activeClassSessions: [], activeClassPinHash: '',
@@ -1171,9 +1178,9 @@
       $('teacher-force-collect-btn').disabled = !(st === 'OPEN' || st === 'COLLECTING'); $('teacher-force-collect-btn').textContent = closed ? '마감했습니다' : '답안 걷고 마감하기';
       const none = !pub || !state.teacher.activeClassSessions.length;
       ['zip-class-btn', 'dl-grading-csv-btn', 'dl-anon-csv-btn', 'dl-map-csv-btn', 'drive-export-btn'].forEach(id => { $(id).disabled = none; }); $('zip-all-btn').disabled = !a;
-      const isOwner = !!c && (state.userRole === 'admin' || c.meta.ownerEmail === state.userEmail);
-      $('purge-confirm-check').disabled = !(isOwner && st === 'CLOSED'); $('purge-class-btn').disabled = !(isOwner && st === 'CLOSED' && $('purge-confirm-check').checked);
-      $('purge-hint').textContent = !pub || st === 'PURGED' ? '' : (st !== 'CLOSED' ? '마감한 뒤에 지울 수 있습니다.' : (isOwner ? '' : '학급을 만든 선생님만 지울 수 있습니다.'));
+      const saved = !!c && state.teacher.savedClasses.has(c.classCode), isOwner = !!c && (state.userRole === 'admin' || c.meta.ownerEmail === state.userEmail);
+      $('purge-confirm-check').disabled = !(isOwner && st === 'CLOSED' && saved); $('purge-class-btn').disabled = !(isOwner && st === 'CLOSED' && $('purge-confirm-check').checked);
+      renderWipeCard(a); $('purge-hint').textContent = !pub || st === 'PURGED' ? '' : (st !== 'CLOSED' ? '마감한 뒤에 지울 수 있습니다.' : (!isOwner ? '학급을 만든 선생님만 지울 수 있습니다.' : (saved ? '' : '먼저 위에서 ‘학생별 답안 묶음 (워드)’을 내려받아 주세요.')));
     }
     async function refreshRosterCount(code) {
       let n = null;
@@ -1314,7 +1321,14 @@
       }
     }
 
-    async function completeTeacherLogin(user) {
+    let teacherLogin = null;
+    function completeTeacherLogin(user) {
+      /* 로그인 창과 로그인 상태 알림이 함께 부르므로 한 번만 처리 */
+      if (state.userEmail && state.userEmail === normalizeEmail(user.email)) return Promise.resolve();
+      if (!teacherLogin) teacherLogin = openTeacherHome(user).finally(() => { teacherLogin = null; });
+      return teacherLogin;
+    }
+    async function openTeacherHome(user) {
       const email = normalizeEmail(user.email);
       try {
         const snap = await state.fb.getDoc(state.fb.doc(state.db, 'teachers', email));
@@ -1388,6 +1402,9 @@
         const rosterHash = !pub.rosterRequired ? '' : (pub.useEntryCode
           ? await sha256Hex(code + ':' + sId + ':' + sName + ':' + pCode)
           : await sha256Hex(code + ':' + sId + ':' + sName));
+        let old = null;
+        try { const os = await state.fb.getDoc(state.fb.doc(state.db, 'classes', code, 'sessions', sId)); if (os.exists() && os.data().uid === u.uid) old = os.data(); } catch (e) { /* 내 기록이 없으면 읽을 수 없음 */ }
+        if (old && (old.status === 'WRITING' || old.status === 'LOCKED')) { await resumeStudentSession(code, pub, sId, old); return; }
         const emptyAnswers = new Array(pub.questionCount).fill('');
         const batch = state.fb.writeBatch(state.db);
         batch.set(state.fb.doc(state.db, 'classes', code, 'sessions', sId), {
@@ -1411,7 +1428,7 @@
           questions: promptSnap.data().questions || [],
           answers: restored || emptyAnswers.slice(),
           lastSyncedAnswers: emptyAnswers.slice(), lastSyncedCharTotal: 0,
-          activeQIdx: 0, done: false, dirty: !!restored, lastInputMs: Date.now(),
+          fresh: true, activeQIdx: 0, done: false, dirty: !!restored, lastInputMs: Date.now(),
           editKeys: 0, typedChars: 0, idlePauses: 0, burstFlags: 0, checkpoints: [], lastCheckpointMin: -1,
           collectingSubmitting: false
         });
@@ -1421,6 +1438,23 @@
         console.error(err);
         $('entry-error-msg').textContent = '들어가지 못했습니다. 학번과 이름을 다시 확인하고, 그래도 안 되면 선생님께 말씀드리세요.';
       }
+    }
+
+    async function resumeStudentSession(code, pub, sId, sd) {
+      const promptSnap = await state.fb.getDoc(state.fb.doc(state.db, 'class_prompts', code));
+      if (!promptSnap.exists()) throw new Error('제시문 없음');
+      const saved = (sd.answers || []).slice(), draft = sd.status === 'WRITING' ? loadStudentDraftLocal(state.stu.uid, code, sId, pub.questionCount) : null;
+      Object.assign(state.stu, {
+        classCode: code, classPub: pub, studentId: sId, studentName: sd.studentName, rosterHash: sd.rosterHash,
+        questions: promptSnap.data().questions || [],
+        answers: draft || saved.slice(), lastSyncedAnswers: saved, lastSyncedCharTotal: sd.charCountTotal || 0, sessionData: sd,
+        startedAtMs: (sd.startedAt && sd.startedAt.toMillis) ? sd.startedAt.toMillis() : 0,
+        fresh: false, activeQIdx: 0, done: false, dirty: true, lastInputMs: Date.now(), lastCheckpointMin: -1, collectingSubmitting: false,
+        editKeys: 0, typedChars: 0, idlePauses: (sd.telemetry || {}).idlePauses || 0, burstFlags: (sd.telemetry || {}).burstFlags || 0, checkpoints: ((sd.telemetry || {}).checkpoints || []).slice()
+      });
+      state.userRole = 'student';
+      await enterExamRuntime(); backupStudentSession(true);
+      showToast('쓰던 글을 불러왔습니다.');
     }
 
     async function generateTransferUid() {
@@ -1449,19 +1483,7 @@
         const sessSnap = await state.fb.getDoc(state.fb.doc(state.db, 'classes', code, 'sessions', sId));
         if (!sessSnap.exists()) throw new Error('세션 없음');
         const sd = sessSnap.data();
-        const promptSnap = await state.fb.getDoc(state.fb.doc(state.db, 'class_prompts', code));
-        if (!promptSnap.exists()) throw new Error('제시문 없음');
-        Object.assign(state.stu, {
-          classCode: code, classPub: pubSnap.data(), studentId: sId, studentName: sd.studentName, rosterHash: sd.rosterHash,
-          questions: promptSnap.data().questions || [],
-          answers: (sd.answers || []).slice(), lastSyncedAnswers: (sd.answers || []).slice(),
-          lastSyncedCharTotal: sd.charCountTotal || 0, sessionData: sd,
-          startedAtMs: (sd.startedAt && sd.startedAt.toMillis) ? sd.startedAt.toMillis() : 0,
-          done: false, dirty: false, activeQIdx: 0, lastInputMs: Date.now(), collectingSubmitting: false
-        });
-        state.userRole = 'student';
-        await enterExamRuntime();
-        showToast('쓰던 글을 불러왔습니다.');
+        await resumeStudentSession(code, pubSnap.data(), sId, sd);
       } catch (err) {
         console.error(err);
         $('transfer-msg').textContent = '아직 선생님이 허락하지 않았습니다. 기기 번호를 보여 드린 뒤 다시 눌러 주세요.';
@@ -1491,13 +1513,14 @@
       try { if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); } catch (e) {}
       await requestWakeLock();
       teardownStudentListeners(); attachStudentSensors();
+      Object.assign(state.stu, { serverOffsetMs: 0, pubMs: 0, sessMs: state.stu.fresh ? 1 : 0, saving: null, submitting: false });
 
       const pubRef = state.fb.doc(state.db, 'class_public', state.stu.classCode);
       const sessRef = state.fb.doc(state.db, 'classes', state.stu.classCode, 'sessions', state.stu.studentId);
       state.stu.unsubs.push(state.fb.onSnapshot(pubRef, snap => {
         if (!snap.exists() || state.stu.done) return;
         const pub = snap.data(); state.stu.classPub = pub;
-        if (pub.updatedAt && pub.updatedAt.toMillis) state.stu.serverOffsetMs = pub.updatedAt.toMillis() - Date.now();
+        noteServerTime(state.stu, 'pubMs', pub.updatedAt);
         syncStudentOverlays();
         if (pub.status === 'COLLECTING' && !state.stu.collectingSubmitting) {
           state.stu.collectingSubmitting = true;
@@ -1507,17 +1530,19 @@
       }));
       state.stu.unsubs.push(state.fb.onSnapshot(sessRef, snap => {
         if (!snap.exists() || state.stu.done) {
-          if (!snap.exists() && !state.stu.done) finishStudentClientLocal('SUBMITTED', '선생님이 기록을 지웠습니다. 첫 화면에서 다시 들어가 주세요.');
+          if (!snap.exists() && !state.stu.done) finishStudentClientLocal('ENDED', '선생님이 기록을 지웠습니다. 첫 화면에서 다시 들어가 주세요.');
           return;
         }
         const sd = snap.data(); state.stu.sessionData = sd;
         if (sd.startedAt && sd.startedAt.toMillis) state.stu.startedAtMs = sd.startedAt.toMillis();
-        if (sd.updatedAt && sd.updatedAt.toMillis) state.stu.serverOffsetMs = sd.updatedAt.toMillis() - Date.now();
+        noteServerTime(state.stu, 'sessMs', sd.updatedAt);
         if (Array.isArray(sd.answers)) { state.stu.lastSyncedAnswers = sd.answers.slice(); state.stu.lastSyncedCharTotal = sd.charCountTotal || 0; }
+        /* 아직 서버에 닿지 않은 내 변경은 끝난 것으로 보지 않음. 먼저 로그아웃하면 제출이 사라짐 */
+        if (snap.metadata && snap.metadata.hasPendingWrites && (sd.status === 'SUBMITTED' || sd.status === 'ABANDONED')) return;
         if (sd.status === 'SUBMITTED') { finishStudentClientLocal('SUBMITTED', '수고했습니다. 이 기기에 남은 글은 지웠습니다.'); return; }
         if (sd.status === 'ABANDONED') { finishStudentClientLocal('ABANDONED', '선생님이 포기 처리했습니다. 쓴 글은 저장되지 않았습니다.'); return; }
         syncStudentOverlays();
-      }, err => console.warn('session listener ended:', err)));
+      }, err => { console.warn('session listener ended:', err); if (err && err.code === 'permission-denied') { if (!state.stu.submitting) finishStudentClientLocal('ENDED', '이 기기에서는 더 쓸 수 없습니다. 선생님께 확인해 주세요.', true); } else showSaveBadge(false); }));
 
       state.stu.backupTimer = setInterval(() => {
         if (state.stu.done) return;
@@ -1551,29 +1576,39 @@
       const out = []; for (let i = 0; i < qCount; i++) out.push(String(arr[i] || '').slice(0, CONFIG.maxCharsPerQuestion)); return out;
     }
 
+    /* 처음 받은 값은 오래전 시각일 수 있어, 그 뒤에 새로 바뀐 값만 서버 시계로 씀 */
+    function noteServerTime(box, key, ts) {
+      const ms = ts && ts.toMillis ? ts.toMillis() : 0; if (!ms) return;
+      if (box[key] && ms > box[key]) box.serverOffsetMs = ms - Date.now();
+      box[key] = Math.max(ms, box[key] || 0);
+    }
+    /* 인터넷이 끊기면 저장 요청이 실패하지 않고 계속 기다리므로 시간을 정해 두고 알려 줌 */
+    function settled(p, ms) { return Promise.race([p.then(() => true), new Promise(res => setTimeout(() => res(false), ms))]); }
+    function showSaveBadge(ok) {
+      const el = $('stu-save-badge');
+      el.textContent = ok ? '저장됨 ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '인터넷 끊김 · 이 기기에 저장됨';
+      el.className = ok ? '' : 'bad';
+    }
     async function backupStudentSession(force = false) {
       const sd = state.stu.sessionData, pub = state.stu.classPub;
-      if (state.stu.done || !sd || !pub || pub.status !== 'OPEN' || pub.isPaused || sd.status !== 'WRITING') return;
+      if (state.stu.done || state.stu.submitting || !sd || !pub || pub.status !== 'OPEN' || pub.isPaused || sd.status !== 'WRITING') return;
       if (!force && !state.stu.dirty) return;
-      try {
-        const answers = sanitizeAnswers(state.stu.answers, pub.questionCount);
-        const charCountTotal = Math.min(CONFIG.maxCharsTotal, totalChars(answers));
-        await state.fb.updateDoc(state.fb.doc(state.db, 'classes', state.stu.classCode, 'sessions', state.stu.studentId), {
-          answers, charCountTotal, telemetry: buildTelemetry(), updatedAt: state.fb.serverTimestamp()
-        });
-        state.stu.dirty = false; state.stu.lastSyncedAnswers = answers.slice(); state.stu.lastSyncedCharTotal = charCountTotal;
-        $('stu-save-badge').textContent = '저장됨 ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
-        $('stu-save-badge').className = '';
-      } catch (err) {
-        console.warn('Backup deferred:', err);
-        $('stu-save-badge').textContent = '인터넷 끊김 · 이 기기에 저장됨';
-        $('stu-save-badge').className = 'bad';
-      }
+      if (state.stu.saving) { showSaveBadge(false); return; }
+      const answers = sanitizeAnswers(state.stu.answers, pub.questionCount), charCountTotal = Math.min(CONFIG.maxCharsTotal, totalChars(answers));
+      const job = state.stu.saving = state.fb.updateDoc(state.fb.doc(state.db, 'classes', state.stu.classCode, 'sessions', state.stu.studentId), {
+        answers, charCountTotal, telemetry: buildTelemetry(), updatedAt: state.fb.serverTimestamp()
+      }).then(() => {
+        state.stu.saving = null; if (state.stu.done) return;
+        state.stu.dirty = JSON.stringify(sanitizeAnswers(state.stu.answers, pub.questionCount)) !== JSON.stringify(answers);
+        state.stu.lastSyncedAnswers = answers.slice(); state.stu.lastSyncedCharTotal = charCountTotal; showSaveBadge(true);
+      }, err => { state.stu.saving = null; throw err; });
+      try { if (!await settled(job, 8000) && !state.stu.done) showSaveBadge(false); }
+      catch (err) { console.warn('Backup deferred:', err); showSaveBadge(false); }
     }
 
     async function triggerCheatingLock(reason) {
       const sd = state.stu.sessionData, pub = state.stu.classPub;
-      if (state.stu.done || !sd || !pub || pub.status !== 'OPEN' || pub.isPaused || sd.status === 'LOCKED') return;
+      if (state.stu.done || state.stu.submitting || !sd || !pub || pub.status !== 'OPEN' || pub.isPaused || sd.status === 'LOCKED') return;
       clearTimeout(state.stu.graceTimer); $('grace-banner').classList.remove('open');
       try {
         const answers = sanitizeAnswers(state.stu.answers, pub.questionCount);
@@ -1612,7 +1647,8 @@
 
     async function submitStudentExam(isForced = false) {
       const sd = state.stu.sessionData, pub = state.stu.classPub;
-      if (state.stu.done || !sd || !pub) return;
+      if (state.stu.done || state.stu.submitting || !sd || !pub) return;
+      state.stu.submitting = true; $('stu-submit-btn').disabled = true;
       try {
         const isLocked = sd.status === 'LOCKED';
         const answers = isLocked ? state.stu.lastSyncedAnswers.slice() : sanitizeAnswers(state.stu.answers, pub.questionCount);
@@ -1624,26 +1660,29 @@
         batch.set(state.fb.doc(state.db, 'classes', state.stu.classCode, 'uid_map', state.stu.uid), {
           studentId: state.stu.studentId, active: false, updatedAt: state.fb.serverTimestamp()
         });
-        await batch.commit();
+        const job = batch.commit();
+        if (!await settled(job, 6000)) openModal('아직 제출되지 않았습니다', '<p>인터넷이 끊겼습니다. <strong>창을 닫지 말고 기다려 주세요.</strong> 연결되면 저절로 제출됩니다.</p><p>오래 걸리면 선생님께 알려 주세요.</p>', []);
+        await job; closeModal();
         await finishStudentClientLocal('SUBMITTED', isForced ? '수행평가가 끝나 쓴 글을 그대로 제출했습니다.' : '수고했습니다. 이 기기에 남은 글은 지웠습니다.');
-      } catch (err) { console.error(err); showToast('아직 제출되지 않았습니다. 잠시 뒤 다시 누르고, 계속 안 되면 선생님께 알려 주세요.', 5000); }
+      } catch (err) { console.error(err); closeModal(); showToast('아직 제출되지 않았습니다. 잠시 뒤 다시 누르고, 계속 안 되면 선생님께 알려 주세요.', 5000); }
+      finally { state.stu.submitting = false; $('stu-submit-btn').disabled = false; }
     }
 
-    async function finishStudentClientLocal(mode, desc) {
+    async function finishStudentClientLocal(mode, desc, keep = false) {
       if (state.stu.done) return;
-      state.stu.done = true; detachStudentSensors(); teardownStudentListeners(); clearStudentDraftLocal();
+      state.stu.done = true; detachStudentSensors(); teardownStudentListeners(); closeModal(); if (!keep) clearStudentDraftLocal();
       try { if (state.stu.wakeLock) await state.stu.wakeLock.release(); } catch (e) {}
       try { if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen(); } catch (e) {}
       try {
         const u = state.auth && state.auth.currentUser;
-        if (u && u.isAnonymous) {
+        if (u && u.isAnonymous && !keep) {
           try { await state.fb.deleteUser(u); } catch (e) {}
           await state.fb.signOut(state.auth);
         }
       } catch (e) {}
       $('overlay-lock').classList.remove('open'); $('overlay-pause').classList.remove('open'); $('grace-banner').classList.remove('open');
       $('student-active-wrap').classList.add('hidden'); $('student-done-wrap').classList.remove('hidden');
-      $('stu-done-title').textContent = mode === 'ABANDONED' ? '끝났습니다' : '제출했습니다';
+      $('stu-done-title').textContent = mode === 'SUBMITTED' ? '제출했습니다' : '끝났습니다';
       $('stu-done-desc').textContent = desc;
     }
 
@@ -1835,7 +1874,7 @@
       $('purge-confirm-check').checked = false; $('roster-bulk-input').value = '';
       const c = getSelectedClass();
       if (!c) { renderTeacherLiveTable(); renderPromptEditors(); goStep('plan'); openFirstUnfinished(); return; }
-      const code = c.classCode; let prompts = [], pinHash = '';
+      const code = c.classCode, turn = t.turn = (t.turn || 0) + 1; let prompts = [], pinHash = '';
       try {
         const [pSnap, pinSnap] = await Promise.all([
           state.fb.getDoc(state.fb.doc(state.db, 'class_prompts', code)),
@@ -1845,11 +1884,11 @@
         pinHash = pinSnap.exists() ? (pinSnap.data().pinHash || '') : '';
       } catch (e) { console.warn('class load:', e); }
       await refreshRosterCount(code);
-      if (t.selectedClassCode !== code || !state.userEmail) return; /* 불러오는 사이 다른 학급을 고름 */
+      if (t.turn !== turn || t.selectedClassCode !== code || !state.userEmail) return; /* 불러오는 사이 다른 학급을 고름 */
       t.activeClassPrompts = prompts; t.activeClassPinHash = pinHash;
       renderPromptEditors(); goStep(suggestedStep()); openFirstUnfinished();
       t.unsubs.push(state.fb.onSnapshot(state.fb.doc(state.db, 'class_public', code), snap => {
-        if (!snap.exists()) return; const was = c.pub && c.pub.status; c.pub = snap.data();
+        if (!snap.exists()) return; const was = c.pub && c.pub.status; c.pub = snap.data(); noteServerTime(t, 'pub_' + code, c.pub.updatedAt); if (c.pub.status !== 'CLOSED') t.savedClasses.delete(code);
         if (was !== c.pub.status) renderPromptEditors(true);
         renderTeacherSteps(); renderTeacherLiveTable(); renderBlackboard();
       }));
@@ -1978,7 +2017,7 @@
       const nextPaused = forceVal === null ? !c.pub.isPaused : forceVal;
       let nextAccum = c.pub.pausedAccumSec || 0;
       if (!nextPaused && c.pub.isPaused && c.pub.updatedAt && c.pub.updatedAt.toMillis) {
-        nextAccum = Math.min(10800, nextAccum + Math.max(0, Math.round((Date.now() - c.pub.updatedAt.toMillis()) / 1000)));
+        nextAccum = Math.min(10800, nextAccum + Math.max(0, Math.round((Date.now() + (state.teacher.serverOffsetMs || 0) - c.pub.updatedAt.toMillis()) / 1000)));
       }
       await state.fb.updateDoc(state.fb.doc(state.db, 'class_public', c.classCode), {
         isPaused: nextPaused, pausedAccumSec: nextAccum, updatedAt: state.fb.serverTimestamp()
@@ -1991,23 +2030,25 @@
       openModal('답안을 걷고 마감할까요?', '<p>모든 학생의 글을 지금 상태로 걷습니다. ' + CONFIG.forceCollectWaitSec + '초쯤 걸리니 끝날 때까지 이 창을 닫지 마세요.</p>', [
         { text: '취소' },
         { text: '걷고 마감', cls: 'btn-danger', onClick: async () => {
-          const pubRef = state.fb.doc(state.db, 'class_public', c.classCode);
-          if (c.pub.status === 'OPEN') await state.fb.updateDoc(pubRef, { status: 'COLLECTING', isPaused: false, updatedAt: state.fb.serverTimestamp() });
-          $('teacher-live-msg').textContent = '답안을 걷고 있습니다. ' + CONFIG.forceCollectWaitSec + '초쯤 걸리니 창을 닫지 마세요.';
-          await new Promise(r => setTimeout(r, CONFIG.forceCollectWaitSec * 1000));
-          const snap = await state.fb.getDocs(state.fb.collection(state.db, 'classes', c.classCode, 'sessions'));
-          const pending = snap.docs.filter(d => d.data().status === 'WRITING' || d.data().status === 'LOCKED');
-          for (let i = 0; i < pending.length; i += CONFIG.chunkSize) {
-            const batch = state.fb.writeBatch(state.db);
-            pending.slice(i, i + CONFIG.chunkSize).forEach(d => {
-              batch.update(d.ref, { status: 'SUBMITTED', updatedAt: state.fb.serverTimestamp() });
-              if (d.data().uid) batch.set(state.fb.doc(state.db, 'classes', c.classCode, 'uid_map', d.data().uid), { studentId: d.id, active: false, updatedAt: state.fb.serverTimestamp() });
-            });
-            await batch.commit();
-          }
-          await state.fb.updateDoc(pubRef, { status: 'CLOSED', isPaused: false, updatedAt: state.fb.serverTimestamp() });
-          $('teacher-live-msg').textContent = '모두 걷었습니다.';
-          showToast('마감했습니다. 답안을 내려받으세요.');
+          try {
+            const pubRef = state.fb.doc(state.db, 'class_public', c.classCode);
+            if (c.pub.status === 'OPEN') await state.fb.updateDoc(pubRef, { status: 'COLLECTING', isPaused: false, updatedAt: state.fb.serverTimestamp() });
+            $('teacher-live-msg').textContent = '답안을 걷고 있습니다. ' + CONFIG.forceCollectWaitSec + '초쯤 걸리니 창을 닫지 마세요.';
+            await new Promise(r => setTimeout(r, CONFIG.forceCollectWaitSec * 1000));
+            const snap = await state.fb.getDocs(state.fb.collection(state.db, 'classes', c.classCode, 'sessions'));
+            const pending = snap.docs.filter(d => d.data().status === 'WRITING' || d.data().status === 'LOCKED');
+            for (let i = 0; i < pending.length; i += CONFIG.chunkSize) {
+              const batch = state.fb.writeBatch(state.db);
+              pending.slice(i, i + CONFIG.chunkSize).forEach(d => {
+                batch.update(d.ref, { status: 'SUBMITTED', updatedAt: state.fb.serverTimestamp() });
+                if (d.data().uid) batch.set(state.fb.doc(state.db, 'classes', c.classCode, 'uid_map', d.data().uid), { studentId: d.id, active: false, updatedAt: state.fb.serverTimestamp() });
+              });
+              await batch.commit();
+            }
+            await state.fb.updateDoc(pubRef, { status: 'CLOSED', isPaused: false, updatedAt: state.fb.serverTimestamp() });
+            $('teacher-live-msg').textContent = '모두 걷었습니다.';
+            showToast('마감했습니다. 답안을 내려받으세요.');
+          } catch (err) { console.error(err); $('teacher-live-msg').textContent = '다 걷지 못했습니다. 인터넷을 확인하고 ‘답안 걷고 마감하기’를 다시 눌러 주세요.'; }
         }}
       ]);
     }
@@ -2352,28 +2393,153 @@
       }));
       entries.push({ name: '채점표_' + safeFilename(label) + '.csv', content: '\uFEFF' + buildCsvString('grading', state.teacher.activeClassSessions, label, c.pub.questionCount) });
       triggerDownload(safeFilename(a.subject + '_' + a.title + '_' + label) + '.zip', ZIP_MOD.build(entries));
-      $('zip-msg').textContent = label + ' ' + state.teacher.activeClassSessions.length + '명의 답안을 내려받았습니다. 압축을 풀면 학생별 워드 파일이 있습니다.';
+      $('zip-msg').textContent = label + ' ' + state.teacher.activeClassSessions.length + '명의 답안을 내려받았습니다. 압축을 풀면 학생별 워드 파일이 있습니다.'; markSaved(c); renderTeacherSteps();
     }
-    async function exportAllClassesZip() {
-      const a = getSelectedAssessment(); if (!a) { showToast('수행평가를 먼저 골라 주세요.'); return; }
-      const list = state.teacher.classes.filter(c => c.meta.assessmentId === a.id && c.pub), entries = [], combined = [];
-      for (const c of list) {
+    /* 마감한 뒤에 내려받은 학급만 지울 수 있게 표시 */
+    function markSaved(c) { if (c.pub && c.pub.status === 'CLOSED') state.teacher.savedClasses.add(c.classCode); }
+    async function fetchAssessmentClasses(a) {
+      const col = state.fb.collection(state.db, 'classes');
+      const snap = await state.fb.getDocs(state.userRole === 'admin' ? col : state.fb.query(col, state.fb.where('authorizedEmails', 'array-contains', state.userEmail)));
+      const out = [];
+      for (const d of snap.docs.filter(x => x.data().assessmentId === a.id)) {
+        const p = await state.fb.getDoc(state.fb.doc(state.db, 'class_public', d.id));
+        out.push({ classCode: d.id, meta: d.data(), pub: p.exists() ? p.data() : null });
+      }
+      return out;
+    }
+    /* 수행평가 전체 결과를 압축 파일 하나로 만듦. print는 저장한 뒤 답안이 바뀌었는지 견주는 값 */
+    async function buildAssessmentZip(a, list) {
+      const entries = [], combined = [], used = {}, prints = []; let qMax = a.questionCount || 1;
+      const kept = list.filter(c => c.pub);
+      for (const c of kept) { const n = safeFilename(c.pub.classLabel); used[n] = (used[n] || 0) + 1; }
+      for (const c of kept) {
         const [pSnap, sSnap] = await Promise.all([
           state.fb.getDoc(state.fb.doc(state.db, 'class_prompts', c.classCode)),
           state.fb.getDocs(state.fb.collection(state.db, 'classes', c.classCode, 'sessions'))
         ]);
-        const qs = pSnap.exists() ? (pSnap.data().questions || []) : [], folder = safeFilename(c.pub.classLabel);
+        const qs = pSnap.exists() ? (pSnap.data().questions || []) : [], base = safeFilename(c.pub.classLabel);
+        /* 이름이 같은 학급은 압축을 풀 때 서로 덮어쓰지 않게 참여 코드를 붙임 */
+        const folder = used[base] > 1 ? base + '_' + c.classCode : base;
+        prints.push(classPrint(c, sSnap));
+        if (qs.length) entries.push({ name: folder + '/문항.txt', content: '\uFEFF' + qs.map((q, i) => (q.title || (i + 1) + '번 문항') + '\r\n\r\n' + String(q.prompt || '').replace(/\r?\n/g, '\r\n')).join('\r\n\r\n----------\r\n\r\n') });
         sSnap.docs.forEach(d => {
-          const s = { ...d.data(), _classLabel: c.pub.classLabel }; combined.push(s);
+          const s = { ...d.data(), _classLabel: c.pub.classLabel }; combined.push(s); qMax = Math.max(qMax, (s.answers || []).length);
           entries.push({
             name: folder + '/' + safeFilename(s.studentId + '_' + s.studentName) + '.doc',
-            content: buildDocHtml(a.title + ' - ' + s.studentId + ' ' + s.studentName, '학급: ' + c.pub.classLabel + ' · 잠긴 횟수 ' + (s.lockCount || 0) + '번', qs, s.answers || [], s.telemetry)
+            content: buildDocHtml(a.title + ' - ' + s.studentId + ' ' + s.studentName, '학급: ' + c.pub.classLabel + ' · ' + statusKo(s.status) + ' · 잠긴 횟수 ' + (s.lockCount || 0) + '번', qs, s.answers || [], s.telemetry)
           });
         });
       }
-      entries.push({ name: '전체_채점표_' + safeFilename(a.title) + '.csv', content: '\uFEFF' + buildCsvString('grading', combined, '', a.questionCount) });
-      triggerDownload(safeFilename(a.subject + '_' + a.title + '_전체학급') + '.zip', ZIP_MOD.build(entries));
-      $('zip-msg').textContent = '모든 학급 ' + list.length + '반 ' + combined.length + '명의 답안을 내려받았습니다.';
+      entries.push({ name: '전체_채점표_' + safeFilename(a.title) + '.csv', content: '\uFEFF' + buildCsvString('grading', combined, '', qMax) });
+      return { blob: ZIP_MOD.build(entries), name: safeFilename(a.subject + '_' + a.title + '_전체학급') + '.zip', classes: kept.length, students: combined.length, print: prints.sort().join('|') };
+    }
+    function classPrint(c, sSnap) {
+      return c.classCode + ':' + (c.pub ? c.pub.status : '') + ':' + sSnap.docs.map(d => { const u = d.data().updatedAt; return d.id + '@' + (u && u.toMillis ? u.toMillis() : 0); }).sort().join(',');
+    }
+    async function exportAllClassesZip() {
+      const a = getSelectedAssessment(); if (!a) { showToast('수행평가를 먼저 골라 주세요.'); return; }
+      $('zip-msg').textContent = '모으는 중입니다.';
+      try {
+        const list = await fetchAssessmentClasses(a), z = await buildAssessmentZip(a, list);
+        triggerDownload(z.name, z.blob); list.forEach(markSaved); renderTeacherSteps();
+        $('zip-msg').textContent = '모든 학급 ' + z.classes + '반 ' + z.students + '명의 답안을 내려받았습니다.';
+      } catch (err) { console.error(err); $('zip-msg').textContent = '내려받지 못했습니다. 다시 눌러 주세요.'; }
+    }
+
+    /* ---------- 수행평가 전체 정리: 저장 확인 → 초기화 또는 삭제 ---------- */
+    function renderWipeCard(a) {
+      const mine = !!a && (state.userRole === 'admin' || a.ownerEmail === state.userEmail);
+      const busy = !a ? [] : state.teacher.classes.filter(c => c.meta.assessmentId === a.id && c.pub && (c.pub.status === 'OPEN' || c.pub.status === 'COLLECTING'));
+      $('wipe-open-btn').disabled = !mine || busy.length > 0;
+      $('wipe-hint').textContent = !a ? '수행평가를 먼저 골라 주세요.' : (!mine ? '수행평가를 만든 선생님만 할 수 있습니다.' : (busy.length ? '아직 마감하지 않은 학급: ' + busy.map(c => c.pub.classLabel).join(', ') : ''));
+    }
+    async function sha256OfBlob(blob) {
+      const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+      return Array.from(new Uint8Array(d), b => b.toString(16).padStart(2, '0')).join('');
+    }
+    async function openWipeModal() {
+      const a = getSelectedAssessment(); if (!a) return;
+      const job = state.wipe = { a, zip: null, hash: '', list: [], started: false };
+      openModal('① 결과 저장', '<p id="wp-info">전체 결과를 모으는 중입니다.</p><button type="button" class="btn btn-primary btn-wide" id="wp-save" disabled>PC에 저장</button><div id="wp-check" class="hidden" style="margin-top:14px;"><p>방금 저장한 파일을 골라 주세요. 제대로 저장되었는지 확인합니다.</p><button type="button" class="btn btn-wide" id="wp-pick">저장한 파일 고르기</button><input type="file" id="wp-file" class="hidden" accept=".zip"></div>', [{ text: '취소' }]);
+      try {
+        job.list = await fetchAssessmentClasses(a);
+        const busy = job.list.filter(c => c.pub && (c.pub.status === 'OPEN' || c.pub.status === 'COLLECTING'));
+        if (busy.length) { $('wp-info').textContent = '아직 마감하지 않은 학급이 있습니다: ' + busy.map(c => c.pub.classLabel).join(', '); return; }
+        job.zip = await buildAssessmentZip(a, job.list); job.hash = await sha256OfBlob(job.zip.blob);
+      } catch (err) { console.error(err); if (state.wipe === job && $('wp-info')) $('wp-info').textContent = '결과를 모으지 못했습니다. 창을 닫고 다시 눌러 주세요.'; return; }
+      if (state.wipe !== job || !$('wp-save')) return;
+      const count = st => job.list.filter(c => c.pub && c.pub.status === st).length, ready = count('READY'), gone = count('PURGED');
+      $('wp-info').innerHTML = '<strong>' + escapeHtml(a.title) + '</strong> · 학급 ' + job.zip.classes + '개, 학생 ' + job.zip.students + '명의 답안과 채점표, 문항을 파일 하나로 저장합니다.' +
+        (ready ? '<br>아직 시작하지 않은 학급 ' + ready + '개도 함께 정리됩니다.' : '') + (gone ? '<br>답안을 이미 지운 학급 ' + gone + '개는 답안이 들어 있지 않습니다.' : '');
+      $('wp-save').disabled = false;
+      $('wp-save').addEventListener('click', () => saveForWipe(job));
+      $('wp-pick').addEventListener('click', () => $('wp-file').click());
+      $('wp-file').addEventListener('change', async e => {
+        const f = e.target.files[0]; e.target.value = ''; if (!f) return; $('modal-err').textContent = '';
+        if (f.size === job.zip.blob.size && await sha256OfBlob(f) === job.hash) openWipeChoice(job);
+        else $('modal-err').textContent = '방금 저장한 파일이 아닙니다. ‘' + job.zip.name + '’ 파일을 골라 주세요.';
+      });
+    }
+    async function saveForWipe(job) {
+      $('modal-err').textContent = '';
+      /* 크롬·엣지는 저장이 끝난 파일을 바로 다시 읽어 확인할 수 있음 */
+      if (window.showSaveFilePicker) {
+        try {
+          const h = await window.showSaveFilePicker({ suggestedName: job.zip.name, types: [{ description: '압축 파일', accept: { 'application/zip': ['.zip'] } }] });
+          const w = await h.createWritable(); await w.write(job.zip.blob); await w.close();
+          if (await sha256OfBlob(await h.getFile()) !== job.hash) throw new Error('저장한 파일이 다름');
+          openWipeChoice(job); return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') { $('modal-err').textContent = '저장하지 않았습니다. 저장해야 다음으로 갈 수 있습니다.'; return; }
+          console.warn('save picker:', err);
+        }
+      }
+      triggerDownload(job.zip.name, job.zip.blob); $('wp-check').classList.remove('hidden'); $('wp-pick').focus();
+    }
+    function openWipeChoice(job) {
+      job.list.forEach(markSaved); renderTeacherSteps();
+      openModal('② 정리 방법 고르기', '<p>전체 결과가 PC에 저장된 것을 확인했습니다.</p><div class="menu-list"><button type="button" class="btn btn-warn" id="wp-reset"><span>전체 초기화<small>모든 학급의 답안과 명단을 지웁니다. 학급과 문항은 남아 다시 쓸 수 있습니다</small></span></button><button type="button" class="btn btn-danger" id="wp-delete"><span>수행평가 삭제<small>답안, 명단, 문항, 학급까지 모두 없앱니다</small></span></button></div>', [{ text: '취소' }]);
+      $('wp-reset').addEventListener('click', () => confirmWipe(job, 'reset'));
+      $('wp-delete').addEventListener('click', () => confirmWipe(job, 'delete'));
+    }
+    function confirmWipe(job, mode) {
+      const del = mode === 'delete';
+      openModal(del ? '③ 수행평가를 삭제할까요?' : '③ 전체 초기화할까요?', '<p><strong>' + escapeHtml(job.a.title) + '</strong><br>' + (del ? '학급 ' + job.list.length + '개와 모든 답안을 서버에서 없앱니다.' : '모든 학급의 답안과 명단을 지우고 ‘준비 중’으로 되돌립니다. 참여 코드는 그대로입니다.') + ' 되살릴 수 없습니다.</p>', [
+        { text: '취소' }, { text: del ? '삭제' : '초기화', cls: 'btn-danger', keepOpen: true, onClick: errEl => runWipe(job, mode, errEl) }]);
+    }
+    async function runWipe(job, mode, errEl) {
+      const btns = document.querySelectorAll('#modal-actions .btn'); btns.forEach(b => { b.disabled = true; }); errEl.textContent = '';
+      const title = $('modal-title').textContent, refs = p => state.fb.doc(state.db, ...p);
+      try {
+        if (!job.started) {
+          /* 저장한 뒤에 답안이나 학급이 바뀌었으면 처음부터 다시 */
+          const now = await fetchAssessmentClasses(job.a), prints = [];
+          for (const c of now.filter(x => x.pub)) prints.push(classPrint(c, await state.fb.getDocs(state.fb.collection(state.db, 'classes', c.classCode, 'sessions'))));
+          if (now.length !== job.list.length || prints.sort().join('|') !== job.zip.print) { btns.forEach(b => { b.disabled = false; }); btns[1].disabled = true; errEl.textContent = '저장한 뒤에 내용이 바뀌었습니다. 취소하고 결과를 다시 저장해 주세요.'; return; }
+          job.started = true;
+        }
+        let n = 0;
+        for (const c of job.list) {
+          $('modal-title').textContent = '지우는 중 ' + (++n) + ' / ' + job.list.length + '반 · 창을 닫지 마세요'; if (c.wiped) continue;
+          for (const sub of ['sessions', 'uid_map', 'rosters']) {
+            const docs = (await state.fb.getDocs(state.fb.collection(state.db, 'classes', c.classCode, sub))).docs;
+            for (let i = 0; i < docs.length; i += CONFIG.chunkSize) { const b = state.fb.writeBatch(state.db); docs.slice(i, i + CONFIG.chunkSize).forEach(d => b.delete(d.ref)); await b.commit(); }
+          }
+          if (mode === 'delete') {
+            /* 권한은 classes 문서를 보고 정하므로 그 문서를 맨 마지막에 지움 */
+            for (const col of ['class_prompts', 'class_pins', 'class_public', 'classes']) { if (c[col + '_gone'] || (col === 'class_public' && !c.pub)) continue; await state.fb.deleteDoc(refs([col, c.classCode])); c[col + '_gone'] = true; }
+          } else if (c.pub && c.pub.status === 'CLOSED') await state.fb.updateDoc(refs(['class_public', c.classCode]), { status: 'READY', isPaused: false, pausedAccumSec: 0, updatedAt: state.fb.serverTimestamp() });
+          c.wiped = true;
+        }
+        if (mode === 'delete') await state.fb.deleteDoc(refs(['assessments', job.a.id]));
+      } catch (err) {
+        console.error(err); btns.forEach(b => { b.disabled = false; }); $('modal-title').textContent = title;
+        errEl.textContent = err && err.code === 'permission-denied' ? '서버가 허락하지 않아 멈췄습니다. 관리자 선생님께 알려 주세요.' : '다 지우지 못했습니다. 인터넷을 확인하고 다시 누르면 남은 것만 지웁니다.'; return;
+      }
+      state.wipe = null; closeModal();
+      if (mode === 'delete') { state.teacher.selectedAssessmentId = ''; state.teacher.selectedClassCode = ''; }
+      await loadTeacherWorkspace();
+      showToast(mode === 'delete' ? '수행평가를 삭제했습니다.' : '모두 초기화했습니다. 명단을 다시 넣어 주세요.', 5000);
     }
 
     function loadGsiScript() {
@@ -2582,7 +2748,7 @@
               synced++;
             } catch (ce) { console.warn('class sync skipped:', c.classCode, ce); }
           }
-          await loadTeacherWorkspace();
+          await loadTeacherWorkspace(); goStep('plan'); $('fold-assessment').open = true;
           showToast('저장했습니다.');
         } catch (err) { console.error(err); showToast('수행평가를 만든 선생님만 바꿀 수 있습니다.'); }
       });
@@ -2644,6 +2810,7 @@
       $('drive-export-btn').addEventListener('click', exportToGoogleDrive);
       $('zip-class-btn').addEventListener('click', exportClassZip);
       $('zip-all-btn').addEventListener('click', exportAllClassesZip);
+      $('wipe-open-btn').addEventListener('click', openWipeModal);
       $('dl-grading-csv-btn').addEventListener('click', () => {
         const c = getSelectedClass(); if (!c || !c.pub) return;
         downloadText('채점표_' + safeFilename(c.pub.classLabel) + '.csv', buildCsvString('grading', state.teacher.activeClassSessions, c.pub.classLabel, c.pub.questionCount));
@@ -2684,6 +2851,7 @@
       holdBtn.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !holdBtn.disabled) { e.preventDefault(); triggerHoldAction(); } });
     }
 
+    window.addEventListener('unhandledrejection', e => { console.error(e.reason); if (state.userEmail) showToast('처리하지 못했습니다. 인터넷을 확인하고 다시 눌러 주세요.', 5000); });
     bindEvents();
     initFirebase();
   </script>
